@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<!--
+Created using JS Bin
+http://jsbin.com
+
+Copyright (c) 2026 by anonymous (http://jsbin.com/zudunosexe/2/edit)
+
+Released under the MIT license: http://jsbin.mit-license.org
+-->
+<meta name="robots" content="noindex">
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>簡約風格碼錶計時器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@500;700&display=swap');
+
+        body {
+            background-color: #f0f7ff;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: #1e3a8a;
+        }
+
+        .timer-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        /* 圓形計時區 */
+        .timer-circle-wrapper {
+            position: relative;
+            width: 280px;
+            height: 280px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 50px;
+        }
+
+        /* SVG 圓環 */
+        .progress-ring {
+            position: absolute;
+            transform: rotate(-90deg);
+        }
+
+        .progress-ring__circle-bg {
+            fill: none;
+            stroke: #dbeafe;
+            stroke-width: 8;
+        }
+
+        .progress-ring__circle {
+            fill: none;
+            stroke: #60a5fa;
+            stroke-width: 8;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.1s linear;
+        }
+
+        /* 計時數字排版 */
+        .time-display-box {
+            display: flex;
+            align-items: baseline;
+            font-family: 'JetBrains+Mono', monospace;
+            color: #1e3a8a;
+            z-index: 10;
+        }
+
+        .time-main {
+            font-size: 3.2rem;
+            font-weight: 500;
+        }
+
+        .time-ms {
+            font-size: 1.5rem;
+            font-weight: 500;
+            margin-left: 4px;
+            opacity: 0.7;
+        }
+
+        /* 按鈕樣式 */
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 100%;
+            max-width: 200px;
+            padding: 0;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 10px;
+            border-radius: 9999px;
+            font-size: 1.1rem;
+            font-weight: 400;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            text-align: center;
+            user-select: none;
+        }
+
+        .btn-primary {
+            background-color: #60a5fa;
+            color: white;
+            border: none;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .btn-primary:hover {
+            background-color: #3b82f6;
+        }
+
+        .btn-secondary {
+            background-color: white;
+            color: #60a5fa;
+            border: 2px solid #60a5fa;
+        }
+
+        .btn-secondary:not(:disabled):hover {
+            background-color: #f8fafc;
+        }
+
+        .btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="timer-container" id="appContainer">
+        <!-- 圓形顯示區 -->
+        <div class="timer-circle-wrapper">
+            <svg class="progress-ring" width="280" height="280">
+                <circle class="progress-ring__circle-bg" cx="140" cy="140" r="130"></circle>
+                <circle id="progressCircle" class="progress-ring__circle" cx="140" cy="140" r="130" stroke-dasharray="816.8" stroke-dashoffset="816.8"></circle>
+            </svg>
+            <!-- 分秒與毫秒的分離顯示 -->
+            <div class="time-display-box">
+                <span class="time-main" id="mainTime">00:00</span>
+                <span class="time-ms" id="msTime">.00</span>
+            </div>
+        </div>
+
+        <!-- 操作按鈕 -->
+        <div class="btn-group">
+            <button id="startPauseBtn" class="btn btn-primary">開始</button>
+            <button id="resetBtn" class="btn btn-secondary" disabled>重設</button>
+        </div>
+    </div>
+
+    <script>
+        // 狀態變數
+        let startTime = 0;
+        let elapsedTime = 0;
+        let timerInterval = null;
+        let state = 'INDEX'; 
+
+        // DOM 元素
+        const mainTimeDisplay = document.getElementById('mainTime');
+        const msTimeDisplay = document.getElementById('msTime');
+        const startPauseBtn = document.getElementById('startPauseBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const progressCircle = document.getElementById('progressCircle');
+
+        const radius = progressCircle.r.baseVal.value;
+        const circumference = radius * 2 * Math.PI;
+
+        function setProgress(percent) {
+            const offset = circumference - (percent / 100 * circumference);
+            progressCircle.style.strokeDashoffset = offset;
+        }
+
+        function updateDisplay() {
+            const totalMs = elapsedTime;
+            const minutes = Math.floor((totalMs % 3600000) / 60000);
+            const seconds = Math.floor((totalMs % 60000) / 1000);
+            const ms = Math.floor((totalMs % 1000) / 10); // 取兩位數毫秒
+            
+            // 更新分秒
+            mainTimeDisplay.textContent = 
+                `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            
+            // 更新毫秒
+            msTimeDisplay.textContent = `.${ms.toString().padStart(2, '0')}`;
+            
+            // 更新進度條 (以 60 秒為一圈)
+            const currentSeconds = (totalMs % 60000) / 60000;
+            setProgress(currentSeconds * 100);
+        }
+
+        function startTimer() {
+            startTime = Date.now() - elapsedTime;
+            timerInterval = setInterval(() => {
+                elapsedTime = Date.now() - startTime;
+                updateDisplay();
+            }, 10); // 提高頻率以顯示毫秒動態
+            
+            state = 'RUNNING';
+            startPauseBtn.textContent = '暫停';
+            resetBtn.disabled = false;
+        }
+
+        function pauseTimer() {
+            clearInterval(timerInterval);
+            state = 'PAUSED';
+            startPauseBtn.textContent = '繼續';
+        }
+
+        function resetTimer() {
+            clearInterval(timerInterval);
+            elapsedTime = 0;
+            state = 'INDEX';
+            updateDisplay();
+            setProgress(0);
+            startPauseBtn.textContent = '開始';
+            resetBtn.disabled = true;
+        }
+
+        startPauseBtn.addEventListener('click', () => {
+            if (state === 'INDEX' || state === 'PAUSED') {
+                startTimer();
+            } else if (state === 'RUNNING') {
+                pauseTimer();
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            resetTimer();
+        });
+
+        setProgress(0);
+    </script>
+</body>
+</html>
