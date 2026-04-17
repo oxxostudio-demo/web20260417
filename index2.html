@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<!--
+Created using JS Bin
+http://jsbin.com
+
+Copyright (c) 2026 by anonymous (http://jsbin.com/zudunosexe/3/edit)
+
+Released under the MIT license: http://jsbin.mit-license.org
+-->
+<meta name="robots" content="noindex">
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>黑色科技風碼錶計時器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@500;700&display=swap');
+
+        body {
+            background-color: #0f172a; /* 深色背景 */
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: #f8fafc;
+        }
+
+        .timer-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        /* 圓形計時區 */
+        .timer-circle-wrapper {
+            position: relative;
+            width: 280px;
+            height: 280px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 50px;
+            background: radial-gradient(circle, #1e293b 0%, #020617 100%);
+            border-radius: 50%;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+
+        /* SVG 圓環 */
+        .progress-ring {
+            position: absolute;
+            transform: rotate(-90deg);
+        }
+
+        .progress-ring__circle-bg {
+            fill: none;
+            stroke: #1e293b;
+            stroke-width: 8;
+        }
+
+        .progress-ring__circle {
+            fill: none;
+            stroke: #38bdf8; /* 科技藍 */
+            stroke-width: 8;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.1s linear;
+            filter: drop-shadow(0 0 8px #38bdf8); /* 發光效果 */
+        }
+
+        /* 計時數字排版 */
+        .time-display-box {
+            display: flex;
+            align-items: baseline;
+            font-family: 'JetBrains+Mono', monospace;
+            color: #38bdf8;
+            z-index: 10;
+            text-shadow: 0 0 15px rgba(56, 189, 248, 0.6);
+        }
+
+        .time-main {
+            font-size: 3.2rem;
+            font-weight: 500;
+        }
+
+        .time-ms {
+            font-size: 1.5rem;
+            font-weight: 500;
+            margin-left: 4px;
+            opacity: 0.8;
+        }
+
+        /* 按鈕樣式 */
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 100%;
+            max-width: 200px;
+            padding: 0;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 10px;
+            border-radius: 9999px;
+            font-size: 1.1rem;
+            font-weight: 400;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            text-align: center;
+            user-select: none;
+        }
+
+        .btn-primary {
+            background-color: #38bdf8;
+            color: #020617;
+            border: none;
+            box-shadow: 0 4px 15px rgba(56, 189, 248, 0.3);
+        }
+
+        .btn-primary:hover {
+            background-color: #7dd3fc;
+            box-shadow: 0 4px 20px rgba(56, 189, 248, 0.5);
+        }
+
+        .btn-secondary {
+            background-color: transparent;
+            color: #94a3b8;
+            border: 2px solid #334155;
+        }
+
+        .btn-secondary:not(:disabled):hover {
+            border-color: #ef4444;
+            color: #ef4444;
+        }
+
+        .btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="timer-container" id="appContainer">
+        <!-- 圓形顯示區 -->
+        <div class="timer-circle-wrapper">
+            <svg class="progress-ring" width="280" height="280">
+                <circle class="progress-ring__circle-bg" cx="140" cy="140" r="130"></circle>
+                <circle id="progressCircle" class="progress-ring__circle" cx="140" cy="140" r="130" stroke-dasharray="816.8" stroke-dashoffset="816.8"></circle>
+            </svg>
+            <div class="time-display-box">
+                <span class="time-main" id="mainTime">00:00</span>
+                <span class="time-ms" id="msTime">.00</span>
+            </div>
+        </div>
+
+        <!-- 操作按鈕 -->
+        <div class="btn-group">
+            <button id="startPauseBtn" class="btn btn-primary">開始</button>
+            <button id="resetBtn" class="btn btn-secondary" disabled>重設</button>
+        </div>
+    </div>
+
+    <script>
+        // 狀態變數
+        let startTime = 0;
+        let elapsedTime = 0;
+        let timerInterval = null;
+        let state = 'INDEX'; 
+
+        // DOM 元素
+        const mainTimeDisplay = document.getElementById('mainTime');
+        const msTimeDisplay = document.getElementById('msTime');
+        const startPauseBtn = document.getElementById('startPauseBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const progressCircle = document.getElementById('progressCircle');
+
+        const radius = progressCircle.r.baseVal.value;
+        const circumference = radius * 2 * Math.PI;
+
+        function setProgress(percent) {
+            const offset = circumference - (percent / 100 * circumference);
+            progressCircle.style.strokeDashoffset = offset;
+        }
+
+        function updateDisplay() {
+            const totalMs = elapsedTime;
+            const minutes = Math.floor((totalMs % 3600000) / 60000);
+            const seconds = Math.floor((totalMs % 60000) / 1000);
+            const ms = Math.floor((totalMs % 1000) / 10);
+            
+            mainTimeDisplay.textContent = 
+                `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            msTimeDisplay.textContent = `.${ms.toString().padStart(2, '0')}`;
+            
+            const currentSeconds = (totalMs % 60000) / 60000;
+            setProgress(currentSeconds * 100);
+        }
+
+        function startTimer() {
+            startTime = Date.now() - elapsedTime;
+            timerInterval = setInterval(() => {
+                elapsedTime = Date.now() - startTime;
+                updateDisplay();
+            }, 10);
+            
+            state = 'RUNNING';
+            startPauseBtn.textContent = '暫停';
+            resetBtn.disabled = false;
+        }
+
+        function pauseTimer() {
+            clearInterval(timerInterval);
+            state = 'PAUSED';
+            startPauseBtn.textContent = '繼續';
+        }
+
+        function resetTimer() {
+            clearInterval(timerInterval);
+            elapsedTime = 0;
+            state = 'INDEX';
+            updateDisplay();
+            setProgress(0);
+            startPauseBtn.textContent = '開始';
+            resetBtn.disabled = true;
+        }
+
+        startPauseBtn.addEventListener('click', () => {
+            if (state === 'INDEX' || state === 'PAUSED') {
+                startTimer();
+            } else if (state === 'RUNNING') {
+                pauseTimer();
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            resetTimer();
+        });
+
+        setProgress(0);
+    </script>
+</body>
+</html>
