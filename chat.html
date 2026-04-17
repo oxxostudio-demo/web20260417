@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<!--
+Created using JS Bin
+http://jsbin.com
+
+Copyright (c) 2026 by anonymous (http://jsbin.com/qemusuzapo/1/edit)
+
+Released under the MIT license: http://jsbin.mit-license.org
+-->
+<meta name="robots" content="noindex">
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>即時聊天室 - Firebase Realtime</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .chat-container {
+            height: calc(100vh - 160px);
+        }
+        .message-bubble {
+            max-width: 80%;
+            word-wrap: break-word;
+        }
+        /* 自定義捲動條 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans antialiased">
+
+    <!-- 登入介面 (Overlay) -->
+    <div id="login-screen" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-8">
+            <h1 class="text-2xl font-bold text-slate-800 mb-2">歡迎來到即時聊天室</h1>
+            <p class="text-slate-500 mb-6">請輸入您的暱稱以開始聊天</p>
+            <input type="text" id="username-input" placeholder="您的名字..." 
+                class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4 transition-all">
+            <button id="join-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl transition-colors shadow-lg shadow-blue-200">
+                加入聊天室
+            </button>
+        </div>
+    </div>
+
+    <!-- 主介面 -->
+    <div class="max-w-4xl mx-auto h-screen flex flex-col p-4">
+        <!-- 標頭 -->
+        <header class="bg-white rounded-t-2xl p-4 border-b border-slate-100 flex justify-between items-center shadow-sm">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                    <span class="text-blue-600 font-bold text-xl">C</span>
+                </div>
+                <div>
+                    <h2 class="font-bold text-slate-800">公共聊天室</h2>
+                    <div class="flex items-center text-xs text-green-500">
+                        <span class="w-2 h-2 bg-green-500 rounded-full mr-1"></span>
+                        連線中
+                    </div>
+                </div>
+            </div>
+            <div id="user-display" class="text-sm text-slate-500 font-medium"></div>
+        </header>
+
+        <!-- 聊天訊息區域 -->
+        <main id="chat-messages" class="chat-container bg-white flex-1 overflow-y-auto p-4 space-y-4">
+            <!-- 訊息會動態插入這裡 -->
+            <div class="flex justify-center">
+                <span class="bg-slate-100 text-slate-400 text-xs px-3 py-1 rounded-full">歡迎進入聊天室</span>
+            </div>
+        </main>
+
+        <!-- 輸入區域 -->
+        <footer class="bg-white rounded-b-2xl p-4 border-t border-slate-100 shadow-sm">
+            <form id="chat-form" class="flex space-x-2">
+                <input type="text" id="message-input" placeholder="輸入訊息..." autocomplete="off"
+                    class="flex-1 bg-slate-50 px-4 py-3 rounded-xl border-none focus:ring-2 focus:ring-blue-500 transition-all">
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-xl transition-all flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                    </svg>
+                </button>
+            </form>
+        </footer>
+    </div>
+
+    <!-- Firebase SDK 引入 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { getDatabase, ref, push, set, onChildAdded, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
+
+        // --- Firebase 設定 ---
+        // 請在此處替換為您真正的 Firebase 專案資訊
+        const firebaseConfig = {
+  apiKey: "AIzaSyALtNHfvmgIxa4dHkMj_4rWToiX-ZfWpws",
+  authDomain: "test20260417-9910e.firebaseapp.com",
+  databaseURL: "https://test20260417-9910e-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "test20260417-9910e",
+  storageBucket: "test20260417-9910e.firebasestorage.app",
+  messagingSenderId: "117802136914",
+  appId: "1:117802136914:web:72c32ca03659ba0b9cb68b"
+        };
+
+        // 初始化 Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const messagesRef = ref(db, 'messages');
+
+        // --- 應用程式邏輯 ---
+        const loginScreen = document.getElementById('login-screen');
+        const usernameInput = document.getElementById('username-input');
+        const joinBtn = document.getElementById('join-btn');
+        const chatForm = document.getElementById('chat-form');
+        const messageInput = document.getElementById('message-input');
+        const messagesContainer = document.getElementById('chat-messages');
+        const userDisplay = document.getElementById('user-display');
+
+        let currentUser = "";
+
+        // 加入聊天
+        joinBtn.addEventListener('click', () => {
+            const name = usernameInput.value.trim();
+            if (name) {
+                currentUser = name;
+                userDisplay.textContent = `身分: ${currentUser}`;
+                loginScreen.classList.add('hidden');
+                messageInput.focus();
+            } else {
+                alert('請輸入暱稱！');
+            }
+        });
+
+        // 送出訊息
+        chatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            if (text && currentUser) {
+                const newMessageRef = push(messagesRef);
+                set(newMessageRef, {
+                    username: currentUser,
+                    text: text,
+                    timestamp: serverTimestamp()
+                });
+                messageInput.value = '';
+            }
+        });
+
+        // 監聽新訊息
+        onChildAdded(messagesRef, (snapshot) => {
+            const data = snapshot.val();
+            displayMessage(data);
+        });
+
+        // 渲染訊息到畫面
+        function displayMessage(data) {
+            const isMe = data.username === currentUser;
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `flex ${isMe ? 'justify-end' : 'justify-start'}`;
+
+            const time = data.timestamp ? new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+
+            messageDiv.innerHTML = `
+                <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
+                    <span class="text-[10px] text-slate-400 mb-1 mx-1">${data.username}</span>
+                    <div class="flex items-end space-x-1 ${isMe ? 'flex-row-reverse space-x-reverse' : ''}">
+                        <div class="message-bubble px-4 py-2 rounded-2xl text-sm ${
+                            isMe 
+                            ? 'bg-blue-600 text-white rounded-tr-none shadow-md shadow-blue-100' 
+                            : 'bg-slate-100 text-slate-800 rounded-tl-none'
+                        }">
+                            ${escapeHTML(data.text)}
+                        </div>
+                        <span class="text-[10px] text-slate-300 mb-1">${time}</span>
+                    </div>
+                </div>
+            `;
+            
+            messagesContainer.appendChild(messageDiv);
+            
+            // 自動捲動到底部
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // 防止 XSS 攻擊
+        function escapeHTML(str) {
+            const p = document.createElement('p');
+            p.textContent = str;
+            return p.innerHTML;
+        }
+
+        // 監聽 Enter 鍵登入
+        usernameInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') joinBtn.click();
+        });
+    </script>
+</body>
+</html>
